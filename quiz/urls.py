@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import join_quiz, quiz_list, create_quiz, my_quizzes, all_quizzes, quiz_detail, edit_quiz, delete_quiz, play_quiz
+from .views import join_quiz, quiz_list, create_quiz, my_quizzes, all_quizzes, quiz_detail, edit_quiz, delete_quiz, play_quiz, submit_quiz_result
 
 urlpatterns = [
     path('', quiz_list, name='quiz_list'),
@@ -11,4 +11,5 @@ urlpatterns = [
     path('quiz/<int:quiz_id>/delete/', delete_quiz, name='delete_quiz'),
     path('quiz/join/', join_quiz, name='join_quiz'),
     path('quiz/<str:invitation_code>/play/', play_quiz, name='play_quiz'),
+    path('quiz/<str:invitation_code>/result/', submit_quiz_result, name='submit_quiz_result'),
 ]
