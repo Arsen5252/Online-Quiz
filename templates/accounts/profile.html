@@ -39,7 +39,7 @@
                 <span class="profile-stat-icon">🧠</span>
 
                 <div>
-                    <strong>0</strong>
+                    <strong>{{ completed_quizzes_count }}</strong>
                     <p>Пройдено вікторин</p>
                 </div>
             </div>
@@ -57,7 +57,7 @@
                 <span class="profile-stat-icon">⚡</span>
 
                 <div>
-                    <strong>0</strong>
+                    <strong>{{ total_quiz_score }}</strong>
                     <p>Набрано балів</p>
                 </div>
             </div>
@@ -136,16 +136,30 @@
                 </div>
             </div>
 
+            {% if last_quiz_result %}
+            <div class="profile-quiz-list">
+                {% for result in quiz_results %}
+                    <div class="profile-quiz-card">
+                        <div class="profile-quiz-info">
+                            <h3>{{ result.quiz.title }}</h3>
+                            <p>Результат: {{ result.score }} балів</p>
+                        </div>
+                        <div class="profile-quiz-meta">
+                            <span>{{ result.completed_at|date:"d.m.Y H:i" }}</span>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+            <p class="profile-date">
+                Остання пройдена вікторина: <strong>{{ last_quiz_result.quiz.title }}</strong>
+            </p>
+        {% else %}
             <div class="profile-empty">
                 <div class="profile-empty-icon">◷</div>
-
                 <h3>Історії поки немає</h3>
-
-                <p>
-                    Після проходження вікторин тут з'являться твої результати.
-                </p>
+                <p>Після проходження вікторин тут з'являться твої результати.</p>
             </div>
-
+        {% endif %}
         </section>
 
     </div>
