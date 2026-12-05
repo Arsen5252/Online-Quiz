@@ -3,13 +3,14 @@ import secrets
 import string
 
 from django.shortcuts import render, redirect, get_object_or_404
+from django.http import JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.views.decorators.http import require_POST
 
-from .models import Quiz, Question, Answer
+from .models import Quiz, Question, Answer, QuizResult, QuestionResult
 from .forms import QuizForm
 
 def quiz_list(request):
@@ -552,3 +553,84 @@ def play_quiz(request, invitation_code):
         'questions_data': questions_data,
     })
 
+@require_POST
+def submit_quiz_result(request, invitation_code):
+    quiz = get_object_or_404(Quiz, invitation_code=invitation_code)
+    nickname = request.session.get('quiz_nickname')
+    joined_code = request.session.get('quiz_invitation_code')
+
+    if not nickname or joined_code != invitation_code:
+        return JsonResponse({'error': 'Сесія проходження вікторини недійсна.'}, status=403)
+
+    try:
+        payload = json.loads(request.body)
+        submitted_answers = payload.get('answers')
+    except (json.JSONDecodeError, UnicodeDecodeError, AttributeError):
+        return JsonResponse({'error': 'Некоректні дані результату.'}, status=400)
+
+    if not isinstance(submitted_answers, list):
+        return JsonResponse({'error': 'Некоректний список відповідей.'}, status=400)
+
+    questions = list(quiz.questions.prefetch_related('answers').order_by('order', 'id'))
+    if not questions or len(submitted_answers) != len(questions):
+        return JsonResponse({'error': 'Кількість відповідей не збігається з кількістю питань.'}, status=400)
+
+    submitted_by_question = {}
+    for item in submitted_answers:
+        if not isinstance(item, dict):
+            return JsonResponse({'error': 'Некоректний формат відповіді.'}, status=400)
+
+        question_id = item.get('question_id')
+        answer_id = item.get('answer_id')
+
+        if type(question_id) is not int or question_id in submitted_by_question:
+            return JsonResponse({'error': 'Некоректне або повторне питання.'}, status=400)
+        if answer_id is not None and type(answer_id) is not int:
+            return JsonResponse({'error': 'Некоректний ID відповіді.'}, status=400)
+
+        submitted_by_question[question_id] = answer_id
+
+    if set(submitted_by_question) != {question.id for question in questions}:
+        return JsonResponse({'error': 'Набір питань не збігається з вікториною.'}, status=400)
+
+    total_score = 0
+    max_score = 0
+    question_results = []
+
+    for question in questions:
+        max_score += question.score
+        answer_id = submitted_by_question[question.id]
+        selected_answer = None
+
+        if answer_id is not None:
+            selected_answer = next(
+                (answer for answer in question.answers.all() if answer.id == answer_id),
+                None
+            )
+            if selected_answer is None:
+                return JsonResponse({'error': 'Відповідь не належить цьому питанню.'}, status=400)
+
+        is_correct = bool(selected_answer and selected_answer.is_correct)
+        if is_correct:
+            total_score += question.score
+
+        question_results.append((question, selected_answer, is_correct))
+
+    with transaction.atomic():
+        result = QuizResult.objects.create(
+            quiz=quiz,
+            user=request.user if request.user.is_authenticated else None,
+            nickname=nickname,
+            score=total_score
+        )
+        QuestionResult.objects.bulk_create([
+            QuestionResult(
+                question=question,
+                quiz_result=result,
+                selected_answer=selected_answer,
+                is_correct=is_correct
+            )
+            for question, selected_answer, is_correct in question_results
+        ])
+
+    return JsonResponse({'success': True, 'score': total_score, 'max_score': max_score})
