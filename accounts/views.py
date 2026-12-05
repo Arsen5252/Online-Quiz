@@ -8,6 +8,9 @@ from django.contrib.auth import update_session_auth_hash
 from django.contrib import messages
 from django import forms
 from django.contrib.auth.models import User
+from django.db.models import Sum
+
+from quiz.models import QuizResult
 
 from .forms import RegisterForm
 
@@ -57,7 +60,19 @@ def logout_view(request):
 
 @login_required(login_url='login')
 def profile_view(request):
-    return render(request, 'accounts/profile.html')
+    quiz_results = (
+        QuizResult.objects
+        .filter(user=request.user)
+        .select_related('quiz')
+        .order_by('-completed_at')
+    )
+
+    return render(request, 'accounts/profile.html', {
+        'quiz_results': quiz_results[:5],
+        'completed_quizzes_count': quiz_results.count(),
+        'total_quiz_score': quiz_results.aggregate(total=Sum('score'))['total'] or 0,
+        'last_quiz_result': quiz_results.first(),
+    })
 
 class ProfileSettingsForm(forms.ModelForm):
     class Meta:
